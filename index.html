@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FCN 客戶下單資料檢索</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
     <style>
-        /* 漸層背景與玻璃擬態效果 */
         body {
             background: radial-gradient(circle at top, #1e293b, #0f172a);
             min-height: 100vh;
@@ -22,13 +22,42 @@
 <body class="text-slate-200 font-sans antialiased p-4 md:p-8">
 
     <div class="max-w-7xl mx-auto">
-        <div class="mb-8 text-center md:text-left">
-            <h1 class="text-3xl font-extrabold text-white tracking-tight bg-gradient-to-r from-amber-400 to-orange-500 bg-clip-text text-transparent">
-                FCN 客戶下單資料檢索系統
-            </h1>
-            <p class="mt-2 text-slate-400 text-sm">
-                目前登入帳號：<span id="currentUserEmail" class="text-amber-400 font-semibold">載入中...</span>
-            </p>
+        <div class="mb-8 flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="text-center md:text-left">
+                <h1 class="text-3xl font-extrabold text-white tracking-tight bg-gradient-to-r from-amber-400 to-orange-500 bg-clip-text text-transparent">
+                    FCN 客戶下單資料檢索系統
+                </h1>
+                <p class="mt-2 text-slate-400 text-sm">
+                    目前登入帳號：<span id="currentUserEmail" class="text-amber-400 font-semibold">載入中...</span>
+                </p>
+            </div>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-6 mb-8 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">搜尋客戶名稱</label>
+                <div class="relative">
+                    <input type="text" id="search-name" oninput="filterCards()" placeholder="請輸入客戶姓名..." 
+                           class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 pl-10 text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-all text-sm">
+                    <i data-lucide="user" class="w-4 h-4 text-slate-500 absolute left-3 top-3.5"></i>
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">篩選進場時間</label>
+                <div class="relative">
+                    <input type="date" id="search-date" onchange="filterCards()" 
+                           class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 pl-10 text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-all text-sm">
+                    <i data-lucide="calendar" class="w-4 h-4 text-slate-500 absolute left-3 top-3.5"></i>
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">搜尋投資標的</label>
+                <div class="relative">
+                    <input type="text" id="search-target" oninput="filterCards()" placeholder="例如: NVDA, TSM..." 
+                           class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 pl-10 text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-all text-sm">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-500 absolute left-3 top-3.5"></i>
+                </div>
+            </div>
         </div>
 
         <div id="status-box" class="glass-panel rounded-2xl p-8 text-center my-6">
@@ -36,47 +65,77 @@
             <p id="status-message" class="text-slate-300 font-medium text-lg">正在從安全資料庫檢索您的數據，請稍後...</p>
         </div>
 
-        <div id="result-container" class="hidden">
-            <div class="glass-panel rounded-2xl overflow-hidden shadow-2xl">
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr class="border-b border-slate-700 bg-slate-800/50 text-amber-400 text-sm font-semibold uppercase tracking-wider">
-                                <th class="py-4 px-6">客戶名稱</th>
-                                <th class="py-4 px-6">進場時間</th>
-                                <th class="py-4 px-6">投資本金 (台幣)</th>
-                                <th class="py-4 px-6">年化票息</th>
-                                <th class="py-4 px-6">投資滿期(月)</th>
-                                <th class="py-4 px-6">執行價</th>
-                                <th class="py-4 px-6">下限價</th>
-                                <th class="py-4 px-6">出場價</th>
-                                <th class="py-4 px-6">投資標的 1 (參考價)</th>
-                                <th class="py-4 px-6">投資標的 2 (參考價)</th>
-                                <th class="py-4 px-6">投資標的 3 (參考價)</th>
-                            </tr>
-                        </thead>
-                        <tbody id="table-body" class="divide-y divide-slate-800 text-sm">
-                            </tbody>
-                    </table>
+        <div id="cards-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 hidden">
+            </div>
+    </div>
+
+    <div id="details-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm hidden">
+        <div class="glass-panel rounded-3xl w-full max-w-5xl max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-700/50 flex flex-col">
+            <div class="p-6 border-b border-slate-800 flex justify-between items-center">
+                <h3 class="text-2xl font-bold text-white flex items-center gap-2">
+                    <i data-lucide="file-text" class="text-amber-400"></i> FCN 商品狀態詳細資訊
+                </h3>
+                <button onclick="closeModal()" class="text-slate-400 hover:text-white transition-colors bg-slate-800/50 p-2 rounded-full">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            
+            <div class="p-6 space-y-6 overflow-y-auto">
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div class="bg-slate-800/40 p-4 rounded-xl border border-slate-800">
+                        <span class="text-xs text-slate-500 font-medium">客戶名稱</span>
+                        <div id="modal-cust-name" class="text-lg font-bold text-white mt-1">-</div>
+                    </div>
+                    <div class="bg-slate-800/40 p-4 rounded-xl border border-slate-800">
+                        <span class="text-xs text-slate-500 font-medium">投資本金 (台幣)</span>
+                        <div id="modal-investment" class="text-lg font-bold text-amber-400 mt-1">-</div>
+                    </div>
+                    <div class="bg-slate-800/40 p-4 rounded-xl border border-slate-800">
+                        <span class="text-xs text-slate-500 font-medium">年化票息 (%)</span>
+                        <div id="modal-coupon" class="text-lg font-bold text-emerald-400 mt-1">-</div>
+                    </div>
+                    <div class="bg-slate-800/40 p-4 rounded-xl border border-slate-800">
+                        <span class="text-xs text-slate-500 font-medium">進場時間 / 期間</span>
+                        <div id="modal-date-period" class="text-sm font-semibold text-slate-200 mt-1">-</div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-800/30 border border-slate-700/50 rounded-2xl p-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                    <div>
+                        <span class="text-xs text-slate-400 font-medium block">當前 FCN 商品狀態判定</span>
+                        <span id="modal-product-status" class="text-xl font-extrabold mt-1 inline-block">-</span>
+                    </div>
+                    <div class="text-xs text-slate-400 md:text-right">
+                        <div>下限價 (%): <span id="modal-lower-limit" class="font-semibold text-slate-200">-</span></div>
+                        <div>出場價 (%): <span id="modal-exit-limit" class="font-semibold text-slate-200">-</span></div>
+                    </div>
+                </div>
+
+                <div>
+                    <h4 class="text-sm font-bold text-slate-400 uppercase tracking-wider mb-3">🔍 連結標的設定與現價狀態</h4>
+                    <div id="modal-targets-container" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
+                        </div>
+                </div>
+
+                <div>
+                    <h4 class="text-sm font-bold text-slate-400 uppercase tracking-wider mb-3">📅 歷月配息發放狀態 (依合約期動態生成)</h4>
+                    <div id="modal-months-container" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                        </div>
                 </div>
             </div>
-            <p class="mt-4 text-xs text-slate-500 text-center md:text-left">※ 本頁面數據僅供參考，實際交易內容以正式合約與帳單為準。</p>
         </div>
     </div>
 
     <script>
-        // 1. 您的 Google Apps Script 部署網址（已完成整合）
         const gasWebUrl = "https://script.google.com/macros/s/AKfycbwI3_51VfgVQHzlmoCix8XN_A6za7l3gdom1HpXjiVO9a7gqIBWsaJ8nv6Ld9tOIdqv/exec"; 
+        let globalAllData = []; // 儲存獲取到的完整原始資料
 
-        // 2. 解析網址中的 URL 參數
         function getQueryParam(param) {
             const urlParams = new URLSearchParams(window.location.search);
             return urlParams.get(param);
         }
 
-        // 頁面載入時自動執行
         window.onload = function() {
-            // 取得由入口網站傳遞過來的 user 參數 (Email)
             const userEmail = getQueryParam('user');
             
             if (!userEmail || userEmail === 'guest@example.com') {
@@ -85,117 +144,303 @@
                 return;
             }
 
-            // 顯示目前登入的 Email
             document.getElementById("currentUserEmail").innerText = userEmail;
-
-            // 3. 呼叫整合好的 GAS API 讀取試算表資料
             fetchDataFromSheets(userEmail);
         };
 
-        // 4. 向 Google Apps Script 請求篩選後的資料
         function fetchDataFromSheets(email) {
             fetch(`${gasWebUrl}?email=${encodeURIComponent(email)}`)
                 .then(response => {
-                    if (!response.ok) {
-                        throw new Error("網路連線異常");
-                    }
+                    if (!response.ok) throw new Error("網路連線異常");
                     return response.json();
                 })
                 .then(result => {
                     if (result.status === "success") {
-                        renderTable(result.data);
+                        globalAllData = result.data;
+                        renderCards(globalAllData);
                     } else {
                         showStatusMessage("資料庫讀取失敗，請聯絡系統管理員或稍後再試。", false);
                     }
                 })
                 .catch(error => {
                     console.error("Error:", error);
-                    showStatusMessage("連線至資料庫時發生錯誤。請確認 Google 試算表權限或網路連線狀態。", false);
+                    showStatusMessage("連線至資料庫時發生錯誤。請確認 Google 試算表權限與網路狀態。", false);
                 });
         }
 
-        // 5. 動態生成 HTML 表格內容
-        function renderTable(dataList) {
-            const tableBody = document.getElementById("table-body");
-            tableBody.innerHTML = ""; // 清空舊資料
+        // 渲染卡片清單 (第二點：每筆客戶資料整理成數據卡片)
+        function renderCards(dataList) {
+            const container = document.getElementById("cards-container");
+            container.innerHTML = "";
 
-            // 如果沒有該用戶的投資數據
             if (!dataList || dataList.length === 0) {
                 showStatusMessage("資料庫中無您的 FCN 投資紀錄。", false);
                 return;
             }
 
             dataList.forEach((row, index) => {
-                const tr = document.createElement("tr");
-                // 滑過行時有微亮的背景提示效果
-                tr.className = "hover:bg-slate-800/30 transition-colors duration-150";
-                
-                // 安全讀取函數：防止因試算表欄位名稱有空格或括號差異導致程式中斷
                 const getVal = (key) => (row[key] !== undefined && row[key] !== null && row[key] !== "") ? row[key] : "-";
+                
+                // 格式化輸出
+                const custName = getVal("客戶名稱");
+                const investment = getVal("投資本金 (台幣)") ? Number(getVal("投資本金 (台幣)")).toLocaleString() : "-";
+                const coupon = getVal("年化票息 (%)") || getVal("年化票息") || "-";
+                
+                let dateStr = getVal("進場時間");
+                if (dateStr !== "-") {
+                    try { dateStr = new Date(dateStr).toLocaleDateString('zh-TW'); } catch(e) {}
+                }
 
-                // 特殊欄位處理：金額千分位與百分比格式
-                const rawAmount = row["投資本金 (台幣)"] || row["投資本金"] || "";
-                const formattedAmount = isNaN(rawAmount) ? rawAmount : Number(rawAmount).toLocaleString();
+                // 生成小卡片 HTML
+                const card = document.createElement("div");
+                card.className = "glass-panel rounded-2xl p-6 hover:border-amber-500/50 hover:scale-[1.02] transition-all duration-300 cursor-pointer flex flex-col justify-between group";
+                card.onclick = () => openDetailsModal(row); // 綁定點擊事件
+                
+                card.innerHTML = `
+                    <div>
+                        <div class="flex justify-between items-start mb-4">
+                            <span class="text-lg font-bold text-white group-hover:text-amber-400 transition-colors">${custName}</span>
+                            <span class="text-xs bg-slate-800 px-2.5 py-1 rounded-full text-slate-400 font-medium">FCN 票據</span>
+                        </div>
+                        <div class="space-y-2.5 text-sm text-slate-300">
+                            <div class="flex justify-between"><span class="text-slate-500">進場時間</span><span>${dateStr}</span></div>
+                            <div class="flex justify-between"><span class="text-slate-500">投資本金</span><span class="text-amber-400 font-semibold">NT$ ${investment}</span></div>
+                            <div class="flex justify-between"><span class="text-slate-500">年化票息</span><span class="text-emerald-400 font-bold">${coupon}%</span></div>
+                        </div>
+                    </div>
+                    <div class="mt-6 pt-4 border-t border-slate-800 flex items-center justify-between text-xs text-amber-500 font-semibold group-hover:translate-x-1 transition-transform">
+                        查看完整商品狀態與歷月配息 <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
 
-                const coupon = row["年化票息 (%)"] || row["年化票息"] || "";
-                const formattedCoupon = (coupon && coupon !== "-") ? coupon + "%" : "-";
+            lucide.createIcons(); // 刷新圖示
+            document.getElementById("status-box").classList.add("hidden");
+            container.classList.remove("hidden");
+        }
 
-                const strike = row["執行價 (%)"] || row["執行價"] || "";
-                const formattedStrike = (strike && strike !== "-") ? strike + "%" : "-";
+        // 搜尋篩選功能 (第一點：增加三個欄位檢索)
+        function filterCards() {
+            const nameQuery = document.getElementById("search-name").value.trim().toLowerCase();
+            const dateQuery = document.getElementById("search-date").value;
+            const targetQuery = document.getElementById("search-target").value.trim().toLowerCase();
 
-                const knockIn = row["下限價 (%)"] || row["下限價"] || "";
-                const formattedKnockIn = (knockIn && knockIn !== "-") ? knockIn + "%" : "-";
+            const filtered = globalAllData.filter(row => {
+                const getVal = (key) => String(row[key] || "").toLowerCase();
+                
+                // 比對客戶名稱
+                const nameMatch = getVal("客戶名稱").includes(nameQuery);
+                
+                // 比對進場日期
+                let dateMatch = true;
+                if (dateQuery) {
+                    const rowDate = getVal("進場時間") ? new Date(row["進場時間"]).toISOString().split('T')[0] : "";
+                    dateMatch = (rowDate === dateQuery);
+                }
 
-                const knockOut = row["出場價 (%)"] || row["出場價"] || "";
-                const formattedKnockOut = (knockOut && knockOut !== "-") ? knockOut + "%" : "-";
+                // 比對標的代號 (同時搜尋 標的 1 ~ 標的 5)
+                let targetMatch = true;
+                if (targetQuery) {
+                    const targets = [
+                        getVal("標的 1 代號"), getVal("標的 2 代號"), getVal("標的 3 代號"), 
+                        getVal("標的 4 代號"), getVal("標的 5 代號")
+                    ];
+                    targetMatch = targets.some(symbol => symbol.includes(targetQuery));
+                }
 
-                // 處理投資滿期時間可能因為半全角括號產生的落差
-                const duration = row["投資滿期時間(月)"] || row["投資滿期時間(月"] || row["投資滿期時間（月）"] || row["投資滿期時間"] || "-";
+                return nameMatch && dateMatch && targetMatch;
+            });
 
-                // 處理進場時間格式化 (YYYY/MM/DD)
-                let formattedDate = getVal("進場時間");
-                if (formattedDate !== "-") {
-                    try {
-                        formattedDate = new Date(formattedDate).toLocaleDateString('zh-TW');
-                    } catch(e) {
-                        formattedDate = getVal("進場時間");
+            renderCards(filtered);
+        }
+
+        // 第三點：開啟詳細數據彈窗並做狀態判定
+        function openDetailsModal(row) {
+            const getVal = (key) => (row[key] !== undefined && row[key] !== null && row[key] !== "") ? row[key] : "-";
+
+            // 基本資訊
+            document.getElementById("modal-cust-name").innerText = getVal("客戶名稱");
+            document.getElementById("modal-investment").innerText = "NT$ " + (row["投資本金 (台幣)"] ? Number(row["投資本金 (台幣)"]).toLocaleString() : "-");
+            document.getElementById("modal-coupon").innerText = (row["年化票息 (%)"] || row["年化票息"] || "-") + "%";
+            
+            // 下限、出場價
+            const lowerLimitPct = parseFloat(row["下限價 (%)"] || row["下限價"] || 60);
+            const exitLimitPct = parseFloat(row["出場價 (%)"] || row["出場價"] || 90);
+            const strikePct = parseFloat(row["執行價 (%)"] || row["執行價"] || 65);
+            document.getElementById("modal-lower-limit").innerText = lowerLimitPct + "%";
+            document.getElementById("modal-exit-limit").innerText = exitLimitPct + "%";
+
+            let dateStr = getVal("進場時間");
+            try { dateStr = new Date(dateStr).toLocaleDateString('zh-TW'); } catch(e) {}
+            const period = row["投資滿期時間(月)"] || row["投資滿期時間(月"] || row["投資滿期時間（月）"] || row["投資滿期時間"] || "-";
+            document.getElementById("modal-date-period").innerText = `${dateStr} / 共 ${period} 個月`;
+
+            // ====================
+            // 標的物渲染與狀態判斷邏輯 
+            // ====================
+            const targetsContainer = document.getElementById("modal-targets-container");
+            targetsContainer.innerHTML = "";
+
+            let hasKnockedIn = false; // 是否有任何一檔跌破下限
+            let hasExited = false;    // 是否有任何一檔提前出場
+            let worstStockSymbol = ""; // 表現最差的股票名稱 (用來做合約結束承接股票判斷)
+            let worstStockPerf = 9999; // 最差的績效比例
+
+            for (let i = 1; i <= 5; i++) {
+                const symbol = getVal(`標的 ${i} 代號`);
+                const refPrice = parseFloat(row[`標的 ${i} 參考價`]);
+                const curPrice = parseFloat(row[`標的 ${i}現價`] || row[`標的 ${i} 現價`]);
+                const customStatus = getVal(`標的 ${i}狀態`) || getVal(`標的 ${i} 狀態`); // CSV 現成的狀態
+
+                if (symbol === "-") continue; // 若無此標的則略過
+
+                // 計算門檻價
+                const strikeVal = refPrice * (strikePct / 100);
+                const lowerLimitVal = refPrice * (lowerLimitPct / 100);
+                const exitLimitVal = refPrice * (exitLimitPct / 100);
+
+                // 計算目前績效 %
+                let currentPerfPct = "-";
+                let statusText = "偵測中";
+                let statusClass = "text-slate-400";
+
+                if (!isNaN(refPrice) && !isNaN(curPrice)) {
+                    const perfRatio = (curPrice / refPrice) * 100;
+                    currentPerfPct = perfRatio.toFixed(2) + "%";
+
+                    // 記錄表現最差的標的 
+                    if (perfRatio < worstStockPerf) {
+                        worstStockPerf = perfRatio;
+                        worstStockSymbol = symbol;
+                    }
+
+                    // 1. 判斷是否滿足提前出場條件 (現價 >= 出場價門檻) 
+                    if (perfRatio >= exitLimitPct || customStatus === "提前出場") {
+                        statusText = "提前出場";
+                        statusClass = "text-sky-400 font-semibold";
+                        hasExited = true;
+                    } 
+                    // 2. 判斷是否跌破下限價 (現價 < 下限價門檻) 
+                    else if (perfRatio < lowerLimitPct) {
+                        statusText = "破下限 (敲入)";
+                        statusClass = "text-rose-400 font-semibold";
+                        hasKnockedIn = true;
+                    } 
+                    // 3. 正常續留 
+                    else {
+                        statusText = "合約續留中";
+                        statusClass = "text-emerald-400";
                     }
                 }
 
-                tr.innerHTML = `
-                    <td class="py-4 px-6 font-medium text-white">${getVal("客戶名稱")}</td>
-                    <td class="py-4 px-6">${formattedDate}</td>
-                    <td class="py-4 px-6 text-amber-400 font-medium">${formattedAmount}</td>
-                    <td class="py-4 px-6 text-emerald-400 font-semibold">${formattedCoupon}</td>
-                    <td class="py-4 px-6">${duration} 個月</td>
-                    <td class="py-4 px-6">${formattedStrike}</td>
-                    <td class="py-4 px-6 text-rose-400">${formattedKnockIn}</td>
-                    <td class="py-4 px-6 text-sky-400">${formattedKnockOut}</td>
-                    <td class="py-4 px-6 text-slate-300">
-                        <span class="font-semibold block">${getVal("標的 1 代號")}</span>
-                        <span class="text-xs text-slate-500">參考價: ${getVal("標的 1 參考價")}</span>
-                    </td>
-                    <td class="py-4 px-6 text-slate-300">
-                        <span class="font-semibold block">${getVal("標的 2 代號")}</span>
-                        <span class="text-xs text-slate-500">參考價: ${getVal("標的 2 參考價")}</span>
-                    </td>
-                    <td class="py-4 px-6 text-slate-300">
-                        <span class="font-semibold block">${getVal("標的 3 代號")}</span>
-                        <span class="text-xs text-slate-500">參考價: ${getVal("標的 3 參考價")}</span>
-                    </td>
+                const targetCard = document.createElement("div");
+                targetCard.className = "bg-slate-800/50 border border-slate-700/40 p-4 rounded-xl flex flex-col justify-between";
+                targetCard.innerHTML = `
+                    <div class="text-center pb-2 border-b border-slate-700">
+                        <span class="block text-xs text-slate-500">標的 ${i}</span>
+                        <span class="text-base font-bold text-white">${symbol}</span>
+                        <span class="text-xs text-slate-400 block mt-1">參考價: $${refPrice}</span>
+                    </div>
+                    <div class="mt-3 space-y-1 text-xs">
+                        <div class="flex justify-between text-slate-400">即時市值: <span class="text-emerald-400 font-medium">$${isNaN(curPrice)?'-':curPrice}</span></div>
+                        <div class="flex justify-between text-slate-400">執行價 (65%): <span>$${isNaN(strikeVal)?'-':strikeVal.toFixed(2)}</span></div>
+                        <div class="flex justify-between text-slate-400">下限價 (60%): <span class="text-rose-400">$${isNaN(lowerLimitVal)?'-':lowerLimitVal.toFixed(2)}</span></div>
+                        <div class="flex justify-between text-slate-400">出場價 (90%): <span class="text-sky-400">$${isNaN(exitLimitVal)?'-':exitLimitVal.toFixed(2)}</span></div>
+                        <div class="pt-2 mt-2 border-t border-slate-700/50 flex justify-between">
+                            <span class="text-slate-500">目前績效:</span>
+                            <span class="${statusClass}">${statusText}</span>
+                        </div>
+                    </div>
                 `;
-                tableBody.appendChild(tr);
-            });
+                targetsContainer.appendChild(targetCard);
+            }
 
-            // 隱藏載入提示，顯示表格結果
-            document.getElementById("status-box").classList.add("hidden");
-            document.getElementById("result-container").classList.remove("hidden");
+            // ====================
+            // 整體商品狀態判定邏輯
+            // ====================
+            const statusLabel = document.getElementById("modal-product-status");
+            
+            // A. 如果資料庫中有紀錄為提前出場，或是判定符合提前出場條件 
+            if (hasExited) {
+                statusLabel.innerText = "提前出場 (Knock-Out)";
+                statusLabel.className = "text-xl font-extrabold text-sky-400 bg-sky-500/10 px-4 py-1.5 rounded-full border border-sky-500/20";
+            } 
+            // B. 如果目前沒有任何觸發，且合約尚未到期 (目前時間小於到期日，以進場日期判定)
+            else {
+                const totalMonths = parseInt(period) || 6;
+                let isExpired = false;
+                if (row["進場時間"]) {
+                    const startDate = new Date(row["進場時間"]);
+                    const expiryDate = new Date(startDate.setMonth(startDate.getMonth() + totalMonths));
+                    const today = new Date();
+                    isExpired = today >= expiryDate; // 如果今天大於期滿日，則為已結束
+                }
+
+                if (!isExpired) {
+                    statusLabel.innerText = "合約持續中 (續留)";
+                    statusLabel.className = "text-xl font-extrabold text-emerald-400 bg-emerald-500/10 px-4 py-1.5 rounded-full border border-emerald-500/20";
+                } else {
+                    // 已到期
+                    if (hasKnockedIn) {
+                        // 跌破下限過，需要承接表现最差的那檔股票
+                        statusLabel.innerText = `合約結束 (已承接 ${worstStockSymbol} 股票)`;
+                        statusLabel.className = "text-xl font-extrabold text-rose-400 bg-rose-500/10 px-4 py-1.5 rounded-full border border-rose-500/20";
+                    } else {
+                        // 沒跌破下限，安全拿回本金
+                        statusLabel.innerText = "合約結束 (未承接股票 / 本金全額贖回)";
+                        statusLabel.className = "text-xl font-extrabold text-amber-400 bg-amber-500/10 px-4 py-1.5 rounded-full border border-amber-500/20";
+                    }
+                }
+            }
+
+            // ====================
+            // 動態月份配息區 (依合約滿期時間 1~12 個月動態產生)
+            // ====================
+            const monthsContainer = document.getElementById("modal-months-container");
+            monthsContainer.innerHTML = "";
+            const totalMonths = Math.min(12, parseInt(period) || 6); // 限制最多 12 個月
+
+            let startDateObj = row["進場時間"] ? new Date(row["進場時間"]) : new Date();
+            const monthlyCouponVal = (parseFloat(row["投資本金 (台幣)"]) * (parseFloat(coupon) / 100)) / 12;
+
+            for (let m = 1; m <= totalMonths; m++) {
+                // 計算每個月的配息基準日
+                const payDate = new Date(startDateObj.getFullYear(), startDateObj.getMonth() + m, startDateObj.getDate());
+                const payDateStr = payDate.toLocaleDateString('zh-TW');
+
+                const monthCard = document.createElement("div");
+                // 比照您的設計圖：已發放的給予深色外框，並精緻化文字
+                monthCard.className = "border border-slate-700 bg-slate-800/20 p-4 rounded-2xl flex flex-col justify-between";
+                
+                // 第一個月假設已發放 (作為演示，可依需求對接實務資料)
+                const isPaid = (m === 1); 
+                const interestText = isPaid ? `NT$ ${Math.round(monthlyCouponVal).toLocaleString()}` : "-";
+
+                monthCard.innerHTML = `
+                    <div class="text-sm font-semibold text-white">第 ${m} 個月：${payDateStr}</div>
+                    <div class="mt-2 text-xs text-slate-400 flex justify-between items-center">
+                        <span>已領配息：</span>
+                        <span class="${isPaid ? 'text-emerald-400 font-bold text-sm' : 'text-slate-500'}">${interestText}</span>
+                    </div>
+                `;
+                monthsContainer.appendChild(monthCard);
+            }
+
+            // 顯示彈窗
+            document.getElementById("details-modal").classList.remove("hidden");
+            document.body.style.overflow = "hidden"; // 避免底層背景捲動
+            lucide.createIcons();
         }
 
-        // 輔助函式：顯示狀態訊息
+        function closeModal() {
+            document.getElementById("details-modal").classList.add("hidden");
+            document.body.style.overflow = "auto";
+        }
+
         function showStatusMessage(msg, showSpinner = false) {
             document.getElementById("status-box").classList.remove("hidden");
-            document.getElementById("result-container").classList.add("hidden");
+            document.getElementById("cards-container").classList.add("hidden");
             document.getElementById("status-message").innerText = msg;
             
             const spinner = document.getElementById("loading-spinner");
