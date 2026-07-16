@@ -2,118 +2,208 @@
 <html lang="zh-Hant">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FCN 客戶下單資料檢索</title>
+    <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        /* 簡單的表格樣式 */
-        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-        th { background-color: #f2f2f2; }
-        #loading { color: blue; font-weight: bold; }
+        /* 漸層背景與玻璃擬態效果 */
+        body {
+            background: radial-gradient(circle at top, #1e293b, #0f172a);
+            min-height: 100vh;
+        }
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
     </style>
 </head>
-<body>
+<body class="text-slate-200 font-sans antialiased p-4 md:p-8">
 
-    <h2>您的 FCN 投資資料檢索</h2>
-    <p>目前登入帳號：<span id="currentUserEmail">載入中...</span></p>
-    
-    <div id="loading">正在從資料庫檢索您的數據，請稍後...</div>
-    
-    <table id="resultTable" style="display: none;">
-        <thead>
-            <tr>
-                <th>客戶名稱</th>
-                <th>進場時間</th>
-                <th>投資本金 (台幣)</th>
-                <th>年化票息 (%)</th>
-                <th>投資滿期時間 (月)</th>
-                <th>執行價 (%)</th>
-                <th>下限價 (%)</th>
-                <th>出場價 (%)</th>
-                <th>標的 1 (參考價)</th>
-                <th>標的 2 (參考價)</th>
-                <th>標的 3 (參考價)</th>
-            </tr>
-        </thead>
-        <tbody id="table-body">
-            </tbody>
-    </table>
+    <div class="max-w-7xl mx-auto">
+        <div class="mb-8 text-center md:text-left">
+            <h1 class="text-3xl font-extrabold text-white tracking-tight bg-gradient-to-r from-amber-400 to-orange-500 bg-clip-text text-transparent">
+                FCN 客戶下單資料檢索系統
+            </h1>
+            <p class="mt-2 text-slate-400 text-sm">
+                目前登入帳號：<span id="currentUserEmail" class="text-amber-400 font-semibold">載入中...</span>
+            </p>
+        </div>
+
+        <div id="status-box" class="glass-panel rounded-2xl p-8 text-center my-6">
+            <div id="loading-spinner" class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-amber-500 border-t-transparent mb-4"></div>
+            <p id="status-message" class="text-slate-300 font-medium text-lg">正在從安全資料庫檢索您的數據，請稍後...</p>
+        </div>
+
+        <div id="result-container" class="hidden">
+            <div class="glass-panel rounded-2xl overflow-hidden shadow-2xl">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-700 bg-slate-800/50 text-amber-400 text-sm font-semibold uppercase tracking-wider">
+                                <th class="py-4 px-6">客戶名稱</th>
+                                <th class="py-4 px-6">進場時間</th>
+                                <th class="py-4 px-6">投資本金 (台幣)</th>
+                                <th class="py-4 px-6">年化票息</th>
+                                <th class="py-4 px-6">投資滿期(月)</th>
+                                <th class="py-4 px-6">執行價</th>
+                                <th class="py-4 px-6">下限價</th>
+                                <th class="py-4 px-6">出場價</th>
+                                <th class="py-4 px-6">投資標的 1 (參考價)</th>
+                                <th class="py-4 px-6">投資標的 2 (參考價)</th>
+                                <th class="py-4 px-6">投資標的 3 (參考價)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-body" class="divide-y divide-slate-800 text-sm">
+                            </tbody>
+                    </table>
+                </div>
+            </div>
+            <p class="mt-4 text-xs text-slate-500 text-center md:text-left">※ 本頁面數據僅供參考，實際交易內容以正式合約與帳單為準。</p>
+        </div>
+    </div>
 
     <script>
-        // 1. 解析網址中的 URL 參數
+        // 1. 您的 Google Apps Script 部署網址（已完成整合）
+        const gasWebUrl = "https://script.google.com/macros/s/AKfycbwI3_51VfgVQHzlmoCix8XN_A6za7l3gdom1HpXjiVO9a7gqIBWsaJ8nv6Ld9tOIdqv/exec"; 
+
+        // 2. 解析網址中的 URL 參數
         function getQueryParam(param) {
             const urlParams = new URLSearchParams(window.location.search);
             return urlParams.get(param);
         }
 
-        // 頁面載入時執行
+        // 頁面載入時自動執行
         window.onload = function() {
             // 取得由入口網站傳遞過來的 user 參數 (Email)
             const userEmail = getQueryParam('user');
             
             if (!userEmail || userEmail === 'guest@example.com') {
                 document.getElementById("currentUserEmail").innerText = "未登入 (訪客)";
-                document.getElementById("loading").innerText = "請先由入口網站登入以檢視您的資料。";
+                showStatusMessage("請先由入口網站登入以檢視您的個人投資資料。", false);
                 return;
             }
 
             // 顯示目前登入的 Email
             document.getElementById("currentUserEmail").innerText = userEmail;
 
-            // 2. 呼叫後端/Google Apps Script API 讀取試算表資料
+            // 3. 呼叫整合好的 GAS API 讀取試算表資料
             fetchDataFromSheets(userEmail);
         };
 
-        // 3. 向 Google Apps Script 請求篩選後的資料
+        // 4. 向 Google Apps Script 請求篩選後的資料
         function fetchDataFromSheets(email) {
-            // 請替換成您部署好的 Google Apps Script 網頁應用程式網址 (Web App URL)
-            const gasWebUrl = "https://script.google.com/macros/s/AKfycbwI3_51VfgVQHzlmoCix8XN_A6za7l3gdom1HpXjiVO9a7gqIBWsaJ8nv6Ld9tOIdqv/exec"; 
-
             fetch(`${gasWebUrl}?email=${encodeURIComponent(email)}`)
-                .then(response => response.json())
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error("網路連線異常");
+                    }
+                    return response.json();
+                })
                 .then(result => {
                     if (result.status === "success") {
                         renderTable(result.data);
                     } else {
-                        document.getElementById("loading").innerText = "資料讀取失敗，請聯絡系統管理員。";
+                        showStatusMessage("資料庫讀取失敗，請聯絡系統管理員或稍後再試。", false);
                     }
                 })
                 .catch(error => {
                     console.error("Error:", error);
-                    document.getElementById("loading").innerText = "連線至資料庫時發生錯誤。";
+                    showStatusMessage("連線至資料庫時發生錯誤。請確認 Google 試算表權限或網路連線狀態。", false);
                 });
         }
 
-        // 4. 動態生成 HTML 表格內容
+        // 5. 動態生成 HTML 表格內容
         function renderTable(dataList) {
             const tableBody = document.getElementById("table-body");
-            tableBody.innerHTML = ""; // 清空
+            tableBody.innerHTML = ""; // 清空舊資料
 
-            if (dataList.length === 0) {
-                document.getElementById("loading").innerText = "資料庫中無您的投資紀錄。";
+            // 如果沒有該用戶的投資數據
+            if (!dataList || dataList.length === 0) {
+                showStatusMessage("資料庫中無您的 FCN 投資紀錄。", false);
                 return;
             }
 
-            dataList.forEach(row => {
+            dataList.forEach((row, index) => {
                 const tr = document.createElement("tr");
+                // 滑過行時有微亮的背景提示效果
+                tr.className = "hover:bg-slate-800/30 transition-colors duration-150";
+                
+                // 安全讀取函數：防止因試算表欄位名稱有空格或括號差異導致程式中斷
+                const getVal = (key) => (row[key] !== undefined && row[key] !== null && row[key] !== "") ? row[key] : "-";
+
+                // 特殊欄位處理：金額千分位與百分比格式
+                const rawAmount = row["投資本金 (台幣)"] || row["投資本金"] || "";
+                const formattedAmount = isNaN(rawAmount) ? rawAmount : Number(rawAmount).toLocaleString();
+
+                const coupon = row["年化票息 (%)"] || row["年化票息"] || "";
+                const formattedCoupon = (coupon && coupon !== "-") ? coupon + "%" : "-";
+
+                const strike = row["執行價 (%)"] || row["執行價"] || "";
+                const formattedStrike = (strike && strike !== "-") ? strike + "%" : "-";
+
+                const knockIn = row["下限價 (%)"] || row["下限價"] || "";
+                const formattedKnockIn = (knockIn && knockIn !== "-") ? knockIn + "%" : "-";
+
+                const knockOut = row["出場價 (%)"] || row["出場價"] || "";
+                const formattedKnockOut = (knockOut && knockOut !== "-") ? knockOut + "%" : "-";
+
+                // 處理投資滿期時間可能因為半全角括號產生的落差
+                const duration = row["投資滿期時間(月)"] || row["投資滿期時間(月"] || row["投資滿期時間（月）"] || row["投資滿期時間"] || "-";
+
+                // 處理進場時間格式化 (YYYY/MM/DD)
+                let formattedDate = getVal("進場時間");
+                if (formattedDate !== "-") {
+                    try {
+                        formattedDate = new Date(formattedDate).toLocaleDateString('zh-TW');
+                    } catch(e) {
+                        formattedDate = getVal("進場時間");
+                    }
+                }
+
                 tr.innerHTML = `
-                    <td>${row["客戶名稱"] || ''}</td>
-                    <td>${row["進場時間"] ? new Date(row["進場時間"]).toLocaleDateString() : ''}</td>
-                    <td>${Number(row["投資本金 (台幣)"]).toLocaleString() || ''}</td>
-                    <td>${row["年化票息 (%)"] ? row["年化票息 (%)"] + '%' : ''}</td>
-                    <td>${row["投資滿期時間(月)"] || ''}</td>
-                    <td>${row["執行價 (%)"] ? row["執行價 (%)"] + '%' : ''}</td>
-                    <td>${row["下限價 (%)"] ? row["下限價 (%)"] + '%' : ''}</td>
-                    <td>${row["出場價 (%)"] ? row["出場價 (%)"] + '%' : ''}</td>
-                    <td>${row["標的 1 代號"] || ''} (${row["標的 1 參考價"] || ''})</td>
-                    <td>${row["標的 2 代號"] || ''} (${row["標的 2 參考價"] || ''})</td>
-                    <td>${row["標的 3 代號"] || ''} (${row["標的 3 參考價"] || ''})</td>
+                    <td class="py-4 px-6 font-medium text-white">${getVal("客戶名稱")}</td>
+                    <td class="py-4 px-6">${formattedDate}</td>
+                    <td class="py-4 px-6 text-amber-400 font-medium">${formattedAmount}</td>
+                    <td class="py-4 px-6 text-emerald-400 font-semibold">${formattedCoupon}</td>
+                    <td class="py-4 px-6">${duration} 個月</td>
+                    <td class="py-4 px-6">${formattedStrike}</td>
+                    <td class="py-4 px-6 text-rose-400">${formattedKnockIn}</td>
+                    <td class="py-4 px-6 text-sky-400">${formattedKnockOut}</td>
+                    <td class="py-4 px-6 text-slate-300">
+                        <span class="font-semibold block">${getVal("標的 1 代號")}</span>
+                        <span class="text-xs text-slate-500">參考價: ${getVal("標的 1 參考價")}</span>
+                    </td>
+                    <td class="py-4 px-6 text-slate-300">
+                        <span class="font-semibold block">${getVal("標的 2 代號")}</span>
+                        <span class="text-xs text-slate-500">參考價: ${getVal("標的 2 參考價")}</span>
+                    </td>
+                    <td class="py-4 px-6 text-slate-300">
+                        <span class="font-semibold block">${getVal("標的 3 代號")}</span>
+                        <span class="text-xs text-slate-500">參考價: ${getVal("標的 3 參考價")}</span>
+                    </td>
                 `;
                 tableBody.appendChild(tr);
             });
 
-            // 隱藏「載入中」，顯示「資料表格」
-            document.getElementById("loading").style.display = "none";
-            document.getElementById("resultTable").style.display = "table";
+            // 隱藏載入提示，顯示表格結果
+            document.getElementById("status-box").classList.add("hidden");
+            document.getElementById("result-container").classList.remove("hidden");
+        }
+
+        // 輔助函式：顯示狀態訊息
+        function showStatusMessage(msg, showSpinner = false) {
+            document.getElementById("status-box").classList.remove("hidden");
+            document.getElementById("result-container").classList.add("hidden");
+            document.getElementById("status-message").innerText = msg;
+            
+            const spinner = document.getElementById("loading-spinner");
+            if (showSpinner) {
+                spinner.classList.remove("hidden");
+            } else {
+                spinner.classList.add("hidden");
+            }
         }
     </script>
 </body>
