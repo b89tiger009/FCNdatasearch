@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <title>FCN 客戶下單資料檢索</title>
+    <style>
+        /* 簡單的表格樣式 */
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background-color: #f2f2f2; }
+        #loading { color: blue; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h2>您的 FCN 投資資料檢索</h2>
+    <p>目前登入帳號：<span id="currentUserEmail">載入中...</span></p>
+    
+    <div id="loading">正在從資料庫檢索您的數據，請稍後...</div>
+    
+    <table id="resultTable" style="display: none;">
+        <thead>
+            <tr>
+                <th>客戶名稱</th>
+                <th>進場時間</th>
+                <th>投資本金 (台幣)</th>
+                <th>年化票息 (%)</th>
+                <th>投資滿期時間 (月)</th>
+                <th>執行價 (%)</th>
+                <th>下限價 (%)</th>
+                <th>出場價 (%)</th>
+                <th>標的 1 (參考價)</th>
+                <th>標的 2 (參考價)</th>
+                <th>標的 3 (參考價)</th>
+            </tr>
+        </thead>
+        <tbody id="table-body">
+            </tbody>
+    </table>
+
+    <script>
+        // 1. 解析網址中的 URL 參數
+        function getQueryParam(param) {
+            const urlParams = new URLSearchParams(window.location.search);
+            return urlParams.get(param);
+        }
+
+        // 頁面載入時執行
+        window.onload = function() {
+            // 取得由入口網站傳遞過來的 user 參數 (Email)
+            const userEmail = getQueryParam('user');
+            
+            if (!userEmail || userEmail === 'guest@example.com') {
+                document.getElementById("currentUserEmail").innerText = "未登入 (訪客)";
+                document.getElementById("loading").innerText = "請先由入口網站登入以檢視您的資料。";
+                return;
+            }
+
+            // 顯示目前登入的 Email
+            document.getElementById("currentUserEmail").innerText = userEmail;
+
+            // 2. 呼叫後端/Google Apps Script API 讀取試算表資料
+            fetchDataFromSheets(userEmail);
+        };
+
+        // 3. 向 Google Apps Script 請求篩選後的資料
+        function fetchDataFromSheets(email) {
+            // 請替換成您部署好的 Google Apps Script 網頁應用程式網址 (Web App URL)
+            const gasWebUrl = "https://script.google.com/macros/s/xxxxxxxxxx/exec"; 
+
+            fetch(`${gasWebUrl}?email=${encodeURIComponent(email)}`)
+                .then(response => response.json())
+                .then(result => {
+                    if (result.status === "success") {
+                        renderTable(result.data);
+                    } else {
+                        document.getElementById("loading").innerText = "資料讀取失敗，請聯絡系統管理員。";
+                    }
+                })
+                .catch(error => {
+                    console.error("Error:", error);
+                    document.getElementById("loading").innerText = "連線至資料庫時發生錯誤。";
+                });
+        }
+
+        // 4. 動態生成 HTML 表格內容
+        function renderTable(dataList) {
+            const tableBody = document.getElementById("table-body");
+            tableBody.innerHTML = ""; // 清空
+
+            if (dataList.length === 0) {
+                document.getElementById("loading").innerText = "資料庫中無您的投資紀錄。";
+                return;
+            }
+
+            dataList.forEach(row => {
+                const tr = document.createElement("tr");
+                tr.innerHTML = `
+                    <td>${row["客戶名稱"] || ''}</td>
+                    <td>${row["進場時間"] ? new Date(row["進場時間"]).toLocaleDateString() : ''}</td>
+                    <td>${Number(row["投資本金 (台幣)"]).toLocaleString() || ''}</td>
+                    <td>${row["年化票息 (%)"] ? row["年化票息 (%)"] + '%' : ''}</td>
+                    <td>${row["投資滿期時間(月)"] || ''}</td>
+                    <td>${row["執行價 (%)"] ? row["執行價 (%)"] + '%' : ''}</td>
+                    <td>${row["下限價 (%)"] ? row["下限價 (%)"] + '%' : ''}</td>
+                    <td>${row["出場價 (%)"] ? row["出場價 (%)"] + '%' : ''}</td>
+                    <td>${row["標的 1 代號"] || ''} (${row["標的 1 參考價"] || ''})</td>
+                    <td>${row["標的 2 代號"] || ''} (${row["標的 2 參考價"] || ''})</td>
+                    <td>${row["標的 3 代號"] || ''} (${row["標的 3 參考價"] || ''})</td>
+                `;
+                tableBody.appendChild(tr);
+            });
+
+            // 隱藏「載入中」，顯示「資料表格」
+            document.getElementById("loading").style.display = "none";
+            document.getElementById("resultTable").style.display = "table";
+        }
+    </script>
+</body>
+</html>
