@@ -128,7 +128,8 @@
 
     <script>
         const gasWebUrl = "https://script.google.com/macros/s/AKfycbwI3_51VfgVQHzlmoCix8XN_A6za7l3gdom1HpXjiVO9a7gqIBWsaJ8nv6Ld9tOIdqv/exec"; 
-        let globalAllData = []; // 儲存獲取到的完整原始資料
+        let globalAllData = [];       // 儲存獲取到的完整原始資料
+        let currentlyShownData = [];  // 儲存目前經過篩選後的資料，用於對應點擊索引
 
         function getQueryParam(param) {
             const urlParams = new URLSearchParams(window.location.search);
@@ -157,7 +158,8 @@
                 .then(result => {
                     if (result.status === "success") {
                         globalAllData = result.data;
-                        renderCards(globalAllData);
+                        currentlyShownData = [...globalAllData]; // 備份一份篩選用
+                        renderCards(currentlyShownData);
                     } else {
                         showStatusMessage("資料庫讀取失敗，請聯絡系統管理員或稍後再試。", false);
                     }
@@ -168,13 +170,13 @@
                 });
         }
 
-        // 渲染卡片清單 (第二點：每筆客戶資料整理成數據卡片)
+        // 渲染卡片清單 (修正點擊綁定機制)
         function renderCards(dataList) {
             const container = document.getElementById("cards-container");
             container.innerHTML = "";
 
             if (!dataList || dataList.length === 0) {
-                showStatusMessage("資料庫中無您的 FCN 投資紀錄。", false);
+                showStatusMessage("資料庫中無符合篩選條件的投資紀錄。", false);
                 return;
             }
 
@@ -191,10 +193,10 @@
                     try { dateStr = new Date(dateStr).toLocaleDateString('zh-TW'); } catch(e) {}
                 }
 
-                // 生成小卡片 HTML
+                // 生成小卡片 HTML，改用傳遞該陣列索引 index
                 const card = document.createElement("div");
                 card.className = "glass-panel rounded-2xl p-6 hover:border-amber-500/50 hover:scale-[1.02] transition-all duration-300 cursor-pointer flex flex-col justify-between group";
-                card.onclick = () => openDetailsModal(row); // 綁定點擊事件
+                card.setAttribute("onclick", `openDetailsModal(${index})`); // 修正為傳入索引數字，避免物件序列化失敗
                 
                 card.innerHTML = `
                     <div>
@@ -220,13 +222,13 @@
             container.classList.remove("hidden");
         }
 
-        // 搜尋篩選功能 (第一點：增加三個欄位檢索)
+        // 搜尋篩選功能
         function filterCards() {
             const nameQuery = document.getElementById("search-name").value.trim().toLowerCase();
             const dateQuery = document.getElementById("search-date").value;
             const targetQuery = document.getElementById("search-target").value.trim().toLowerCase();
 
-            const filtered = globalAllData.filter(row => {
+            currentlyShownData = globalAllData.filter(row => {
                 const getVal = (key) => String(row[key] || "").toLowerCase();
                 
                 // 比對客戶名稱
@@ -252,19 +254,21 @@
                 return nameMatch && dateMatch && targetMatch;
             });
 
-            renderCards(filtered);
+            renderCards(currentlyShownData);
         }
 
-        // 第三點：開啟詳細數據彈窗並做狀態判定
-        function openDetailsModal(row) {
+        // 點擊彈窗主邏輯 (接收索引值)
+        function openDetailsModal(index) {
+            const row = currentlyShownData[index]; // 從當前顯示的資料庫中抓取正確物件
+            if (!row) return;
+
             const getVal = (key) => (row[key] !== undefined && row[key] !== null && row[key] !== "") ? row[key] : "-";
 
-            // 基本資訊
+            // 1. 填入基本資訊
             document.getElementById("modal-cust-name").innerText = getVal("客戶名稱");
             document.getElementById("modal-investment").innerText = "NT$ " + (row["投資本金 (台幣)"] ? Number(row["投資本金 (台幣)"]).toLocaleString() : "-");
             document.getElementById("modal-coupon").innerText = (row["年化票息 (%)"] || row["年化票息"] || "-") + "%";
             
-            // 下限、出場價
             const lowerLimitPct = parseFloat(row["下限價 (%)"] || row["下限價"] || 60);
             const exitLimitPct = parseFloat(row["出場價 (%)"] || row["出場價"] || 90);
             const strikePct = parseFloat(row["執行價 (%)"] || row["執行價"] || 65);
@@ -276,24 +280,22 @@
             const period = row["投資滿期時間(月)"] || row["投資滿期時間(月"] || row["投資滿期時間（月）"] || row["投資滿期時間"] || "-";
             document.getElementById("modal-date-period").innerText = `${dateStr} / 共 ${period} 個月`;
 
-            // ====================
-            // 標的物渲染與狀態判斷邏輯 
-            // ====================
+            // 2. 連結標的物渲染與狀態判斷邏輯
             const targetsContainer = document.getElementById("modal-targets-container");
             targetsContainer.innerHTML = "";
 
-            let hasKnockedIn = false; // 是否有任何一檔跌破下限
-            let hasExited = false;    // 是否有任何一檔提前出場
-            let worstStockSymbol = ""; // 表現最差的股票名稱 (用來做合約結束承接股票判斷)
+            let hasKnockedIn = false;  // 是否有任何一檔跌破下限
+            let hasExited = false;     // 是否有任何一檔提前出場
+            let worstStockSymbol = ""; // 表現最差的股票名稱
             let worstStockPerf = 9999; // 最差的績效比例
 
             for (let i = 1; i <= 5; i++) {
                 const symbol = getVal(`標的 ${i} 代號`);
                 const refPrice = parseFloat(row[`標的 ${i} 參考價`]);
                 const curPrice = parseFloat(row[`標的 ${i}現價`] || row[`標的 ${i} 現價`]);
-                const customStatus = getVal(`標的 ${i}狀態`) || getVal(`標的 ${i} 狀態`); // CSV 現成的狀態
+                const customStatus = getVal(`標的 ${i}狀態`) || getVal(`標的 ${i} 狀態`); 
 
-                if (symbol === "-") continue; // 若無此標的則略過
+                if (symbol === "-") continue; 
 
                 // 計算門檻價
                 const strikeVal = refPrice * (strikePct / 100);
@@ -302,35 +304,45 @@
 
                 // 計算目前績效 %
                 let currentPerfPct = "-";
-                let statusText = "偵測中";
-                let statusClass = "text-slate-400";
+                let statusText = "進行中";
+                let statusClass = "text-emerald-400";
 
                 if (!isNaN(refPrice) && !isNaN(curPrice)) {
                     const perfRatio = (curPrice / refPrice) * 100;
                     currentPerfPct = perfRatio.toFixed(2) + "%";
 
-                    // 記錄表現最差的標的 
+                    // 記錄表現最差的標的
                     if (perfRatio < worstStockPerf) {
                         worstStockPerf = perfRatio;
                         worstStockSymbol = symbol;
                     }
 
-                    // 1. 判斷是否滿足提前出場條件 (現價 >= 出場價門檻) 
+                    // 1. 判斷是否滿足提前出場條件 (現價 >= 出場價門檻)
                     if (perfRatio >= exitLimitPct || customStatus === "提前出場") {
                         statusText = "提前出場";
                         statusClass = "text-sky-400 font-semibold";
                         hasExited = true;
                     } 
-                    // 2. 判斷是否跌破下限價 (現價 < 下限價門檻) 
-                    else if (perfRatio < lowerLimitPct) {
+                    // 2. 判斷是否跌破下限價 (現價 < 下限價門檻)
+                    else if (perfRatio < lowerLimitPct || customStatus === "破下限") {
                         statusText = "破下限 (敲入)";
                         statusClass = "text-rose-400 font-semibold";
                         hasKnockedIn = true;
                     } 
-                    // 3. 正常續留 
+                    // 3. 正常續留
                     else {
                         statusText = "合約續留中";
                         statusClass = "text-emerald-400";
+                    }
+                } else if (customStatus !== "-") {
+                    // 若無現價但資料庫已有狀態，直接套用資料庫狀態
+                    statusText = customStatus;
+                    if (customStatus === "提前出場") {
+                        hasExited = true;
+                        statusClass = "text-sky-400 font-semibold";
+                    } else if (customStatus === "破下限") {
+                        hasKnockedIn = true;
+                        statusClass = "text-rose-400 font-semibold";
                     }
                 }
 
@@ -344,9 +356,9 @@
                     </div>
                     <div class="mt-3 space-y-1 text-xs">
                         <div class="flex justify-between text-slate-400">即時市值: <span class="text-emerald-400 font-medium">$${isNaN(curPrice)?'-':curPrice}</span></div>
-                        <div class="flex justify-between text-slate-400">執行價 (65%): <span>$${isNaN(strikeVal)?'-':strikeVal.toFixed(2)}</span></div>
-                        <div class="flex justify-between text-slate-400">下限價 (60%): <span class="text-rose-400">$${isNaN(lowerLimitVal)?'-':lowerLimitVal.toFixed(2)}</span></div>
-                        <div class="flex justify-between text-slate-400">出場價 (90%): <span class="text-sky-400">$${isNaN(exitLimitVal)?'-':exitLimitVal.toFixed(2)}</span></div>
+                        <div class="flex justify-between text-slate-400">執行價 (${strikePct}%): <span>$${isNaN(strikeVal)?'-':strikeVal.toFixed(2)}</span></div>
+                        <div class="flex justify-between text-slate-400">下限價 (${lowerLimitPct}%): <span class="text-rose-400">$${isNaN(lowerLimitVal)?'-':lowerLimitVal.toFixed(2)}</span></div>
+                        <div class="flex justify-between text-slate-400">出場價 (${exitLimitPct}%): <span class="text-sky-400">$${isNaN(exitLimitVal)?'-':exitLimitVal.toFixed(2)}</span></div>
                         <div class="pt-2 mt-2 border-t border-slate-700/50 flex justify-between">
                             <span class="text-slate-500">目前績效:</span>
                             <span class="${statusClass}">${statusText}</span>
@@ -356,71 +368,60 @@
                 targetsContainer.appendChild(targetCard);
             }
 
-            // ====================
-            // 整體商品狀態判定邏輯
-            // ====================
+            // 3. 整體商品狀態判定邏輯
             const statusLabel = document.getElementById("modal-product-status");
             
-            // A. 如果資料庫中有紀錄為提前出場，或是判定符合提前出場條件 
             if (hasExited) {
                 statusLabel.innerText = "提前出場 (Knock-Out)";
                 statusLabel.className = "text-xl font-extrabold text-sky-400 bg-sky-500/10 px-4 py-1.5 rounded-full border border-sky-500/20";
-            } 
-            // B. 如果目前沒有任何觸發，且合約尚未到期 (目前時間小於到期日，以進場日期判定)
-            else {
+            } else {
                 const totalMonths = parseInt(period) || 6;
                 let isExpired = false;
                 if (row["進場時間"]) {
                     const startDate = new Date(row["進場時間"]);
                     const expiryDate = new Date(startDate.setMonth(startDate.getMonth() + totalMonths));
                     const today = new Date();
-                    isExpired = today >= expiryDate; // 如果今天大於期滿日，則為已結束
+                    isExpired = today >= expiryDate; 
                 }
 
                 if (!isExpired) {
                     statusLabel.innerText = "合約持續中 (續留)";
                     statusLabel.className = "text-xl font-extrabold text-emerald-400 bg-emerald-500/10 px-4 py-1.5 rounded-full border border-emerald-500/20";
                 } else {
-                    // 已到期
                     if (hasKnockedIn) {
-                        // 跌破下限過，需要承接表现最差的那檔股票
-                        statusLabel.innerText = `合約結束 (已承接 ${worstStockSymbol} 股票)`;
+                        statusLabel.innerText = `合約結束 (已承接 ${worstStockSymbol || '最差標的'} 股票)`;
                         statusLabel.className = "text-xl font-extrabold text-rose-400 bg-rose-500/10 px-4 py-1.5 rounded-full border border-rose-500/20";
                     } else {
-                        // 沒跌破下限，安全拿回本金
                         statusLabel.innerText = "合約結束 (未承接股票 / 本金全額贖回)";
                         statusLabel.className = "text-xl font-extrabold text-amber-400 bg-amber-500/10 px-4 py-1.5 rounded-full border border-amber-500/20";
                     }
                 }
             }
 
-            // ====================
-            // 動態月份配息區 (依合約滿期時間 1~12 個月動態產生)
-            // ====================
+            // 4. 動態月份配息區 (依期滿月數生成)
             const monthsContainer = document.getElementById("modal-months-container");
             monthsContainer.innerHTML = "";
-            const totalMonths = Math.min(12, parseInt(period) || 6); // 限制最多 12 個月
+            const totalMonths = Math.min(12, parseInt(period) || 6); 
 
             let startDateObj = row["進場時間"] ? new Date(row["進場時間"]) : new Date();
-            const monthlyCouponVal = (parseFloat(row["投資本金 (台幣)"]) * (parseFloat(coupon) / 100)) / 12;
+            const monthlyCouponVal = (parseFloat(row["投資本金 (台幣)"]) * (parseFloat(row["年化票息 (%)"] || row["年化票息"] || 20) / 100)) / 12;
 
             for (let m = 1; m <= totalMonths; m++) {
-                // 計算每個月的配息基準日
                 const payDate = new Date(startDateObj.getFullYear(), startDateObj.getMonth() + m, startDateObj.getDate());
                 const payDateStr = payDate.toLocaleDateString('zh-TW');
 
                 const monthCard = document.createElement("div");
-                // 比照您的設計圖：已發放的給予深色外框，並精緻化文字
                 monthCard.className = "border border-slate-700 bg-slate-800/20 p-4 rounded-2xl flex flex-col justify-between";
                 
-                // 第一個月假設已發放 (作為演示，可依需求對接實務資料)
-                const isPaid = (m === 1); 
-                const interestText = isPaid ? `NT$ ${Math.round(monthlyCouponVal).toLocaleString()}` : "-";
+                // 動態判定是否已發放配息 (如果今天是 2026-07-17，小於今天日期的配息算「已領」，大於算「預計發放」) 
+                const today = new Date();
+                const isPaid = today >= payDate; 
+                const interestText = isPaid ? `NT$ ${Math.round(monthlyCouponVal).toLocaleString()}` : "尚未發放";
 
                 monthCard.innerHTML = `
                     <div class="text-sm font-semibold text-white">第 ${m} 個月：${payDateStr}</div>
                     <div class="mt-2 text-xs text-slate-400 flex justify-between items-center">
-                        <span>已領配息：</span>
+                        <span>發放狀態：</span>
                         <span class="${isPaid ? 'text-emerald-400 font-bold text-sm' : 'text-slate-500'}">${interestText}</span>
                     </div>
                 `;
@@ -429,7 +430,7 @@
 
             // 顯示彈窗
             document.getElementById("details-modal").classList.remove("hidden");
-            document.body.style.overflow = "hidden"; // 避免底層背景捲動
+            document.body.style.overflow = "hidden"; 
             lucide.createIcons();
         }
 
